@@ -56,6 +56,22 @@ def edit_document(
 def list_documents() -> list[str]:
     return list(docs.keys())
 
+@mcp.tool()
+def search_documents(query: str) -> str:
+    """Search all documents for lines containing the query (case-insensitive).
+
+    Returns each matching line prefixed with the document name and line number,
+    or a message if nothing is found.
+    """
+    results = []
+    for doc_name in list_docs():
+        content = fetch_doc(doc_name)
+        for i, line in enumerate(content.splitlines(), start=1):
+            if query.lower() in line.lower():
+                results.append(f"{doc_name}:{i}: {line.strip()}")
+    if not results:
+        return f"No matches for '{query}' in any document."
+    return "\n".join(results)
 
 @mcp.resource("docs://documents", mime_type="application/json")
 def list_docs() -> list[str]:
