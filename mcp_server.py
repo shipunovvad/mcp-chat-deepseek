@@ -1,20 +1,23 @@
+from pathlib import Path
+
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
+from mcp.server.fastmcp.prompts import base
 
 mcp = FastMCP("DocumentMCP", log_level="ERROR")
 
-
-docs = {
-    "deposition.md": "This deposition covers the testimony of Angela Smith, P.E.",
-    "report.pdf": "The report details the state of a 20m condenser tower.",
-    "financials.docx": "These financials outline the project's budget and expenditures.",
-    "outlook.pdf": "This document presents the projected future performance of the system.",
-    "plan.md": "The plan outlines the steps for the project's implementation.",
-    "spec.txt": "These specifications define the technical requirements for the equipment.",
-}
+DOCS_DIR = Path(__file__).parent / "docs"
 
 
-from pydantic import Field
-from mcp.server.fastmcp.prompts import base
+def list_docs() -> list[str]:
+    return sorted(p.name for p in DOCS_DIR.iterdir() if p.is_file())
+
+
+def fetch_doc(doc_id: str) -> str:
+    path = DOCS_DIR / doc_id
+    if not path.is_file():
+        raise ValueError(f"Doc with id {doc_id} not found")
+    return path.read_text(encoding="utf-8")
 
 
 @mcp.tool(
@@ -22,39 +25,31 @@ from mcp.server.fastmcp.prompts import base
     description="Read the contents of a document and return it as a string.",
 )
 def read_document(
-    doc_id: str = Field(description="Id of the document to read"),
-):
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
-
-    return docs[doc_id]
+    doc_id: str = Field(..., description="Id of a document to read"),
+) -> str:
+    return fetch_doc(doc_id)
 
 
-@mcp.tool(
-    name="edit_document",
-    description="Edit a document by replacing a string in the documents content with a new string",
-)
+@mcp.tool()
 def edit_document(
-    doc_id: str = Field(description="Id of the document that will be edited"),
-    old_str: str = Field(
-        description="The text to replace. Must match exactly, including whitespace"
-    ),
-    new_str: str = Field(
-        description="The new text to insert in place of the old text"
-    ),
-):
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
+    doc_id: str = Field(..., description="Id of a document to edit"),
+    old_str: str = Field(..., description="Text to search for"),
+    new_str: str = Field(..., description="Text to replace it with"),
+) -> str:
+    """Edit a document by replacing the first occurrence of old_str with new_str."""
+    path = DOCS_DIR / doc_id
+    content = fetch_doc(doc_id)
+    if old_str not in content:
+        return f"Error: substring '{old_str}' not found in '{doc_id}'"
+    path.write_text(content.replace(old_str, new_str, 1), encoding="utf-8")
+    return f"Document '{doc_id}' updated."
 
-    docs[doc_id] = docs[doc_id].replace(old_str, new_str)
 
-
-@mcp.tool(
-    name="list_documents",
-    description="List the ids of all available documents.",
-)
+@mcp.tool()
 def list_documents() -> list[str]:
-    return list(docs.keys())
+    """List the ids of all available documents."""
+    return list_docs()
+
 
 @mcp.tool()
 def search_documents(query: str) -> str:
@@ -73,61 +68,40 @@ def search_documents(query: str) -> str:
         return f"No matches for '{query}' in any document."
     return "\n".join(results)
 
+
 @mcp.resource("docs://documents", mime_type="application/json")
-def list_docs() -> list[str]:
-    return list(docs.keys())
+def docs_index() -> str:
+    import json
+    return json.dumps(list_docs())
 
 
 @mcp.resource("docs://documents/{doc_id}", mime_type="text/plain")
-def fetch_doc(doc_id: str) -> str:
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
-    return docs[doc_id]
+def get_document(doc_id: str) -> str:
+    return fetch_doc(doc_id)
 
 
 @mcp.prompt(
     name="format",
     description="Rewrites the contents of the document in Markdown format.",
 )
-def format_document(
-    doc_id: str = Field(description="Id of the document to format"),
-) -> list[base.Message]:
-    prompt = f"""
-    Your goal is to reformat a document to be written with markdown syntax.
-
-    The id of the document you need to reformat is:
-    <document_id>
-    {doc_id}
-    </document_id>
-
-    Add in headers, bullet points, tables, etc as necessary. Feel free to add in extra text, but don't change the meaning of the report.
-    Use the 'edit_document' tool to edit the document. After the document has been edited, respond with the final version of the doc. Don't explain your changes.
-    """
-
-    return [base.UserMessage(prompt)]
+def format_document(doc_id: str) -> list[base.Message]:
+    content = fetch_doc(doc_id)
+    return [
+        base.UserMessage(
+            f"Rewrite the following document in Markdown format:\n\n{content}"
+        )
+    ]
 
 
 @mcp.prompt(
     name="summarize",
-    description="Summarizes the contents of a document.",
+    description="Summarizes the contents of the document.",
 )
-def summarize_document(
-    doc_id: str = Field(description="Id of the document to summarize"),
-) -> list[base.Message]:
-    prompt = f"""
-    Your goal is to summarize a document.
-
-    The id of the document you need to summarize is:
-    <document_id>
-    {doc_id}
-    </document_id>
-
-    Use the 'read_doc_contents' tool to read the document. Then write a concise
-    summary of its contents. Keep the summary short — a few sentences — and
-    capture the main points. Don't mention the tool or the reading process.
-    """
-
-    return [base.UserMessage(prompt)]
+def summarize_document(doc_id: str) -> list[base.Message]:
+    content = fetch_doc(doc_id)
+    return [
+        base.UserMessage(f"Summarize the following document:\n\n{content}")
+    ]
 
 
 if __name__ == "__main__":
