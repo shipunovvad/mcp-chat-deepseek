@@ -98,14 +98,12 @@ class UnifiedCompleter(Completer):
             if len(parts) >= 2:
                 doc_prefix = parts[-1]
 
-                for resource in self.resources:
-                    if "id" in resource and resource["id"].lower().startswith(
-                        doc_prefix.lower()
-                    ):
+                for res_id in self.resources:
+                    if res_id.lower().startswith(doc_prefix.lower()):
                         yield Completion(
-                            resource["id"],
+                            res_id,
                             start_position=-len(doc_prefix),
-                            display=resource["id"],
+                            display=res_id,
                         )
                 return
 
