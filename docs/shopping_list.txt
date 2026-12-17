@@ -1,0 +1,8 @@
+Groceries:
+- tea
+- olive oil
+- artichokes
+
+Hardware store:
+- screws 4x40
+- wood glue

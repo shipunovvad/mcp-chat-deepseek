@@ -1,3 +1,8 @@
+> **Проект первый MCP на Linux** — учебный архив.
+> Развитие идей продолжено в отдельном проекте «Пилот Квант Фаберже».
+> Репозиторий оставлен для истории: это исходный чат с документами на DeepSeek
+> до объединения с агентской сетью.
+
 # MCP Document Chat — DeepSeek edition
 
 MCP Chat is a command-line application that enables interactive chat capabilities
